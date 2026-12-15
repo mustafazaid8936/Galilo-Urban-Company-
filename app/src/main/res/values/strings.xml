@@ -1,7 +1,8 @@
 <resources>
     <string name="app_name">Galilo Urban Company</string>
     <string name="service_area">Yeshwanthpur, Bangalore, India</string>
-    <string name="support_phone">8936808823</string>
+    <string name="support_phone">+8936808823</string>
     <string name="support_phone_display">+91 89368 08823</string>
     <string name="tagline">Premium Cleaning &amp; Sanitization</string>
+    <string name="default_web_client_id" translatable="false">https://googleusercontent.com</string>
 </resources>
