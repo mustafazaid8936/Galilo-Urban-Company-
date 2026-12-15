@@ -1,0 +1,6 @@
+{
+  "name": "Galilo Urban Company",
+  "description": "Professional cleaning service booking app for Yeshwanthpur, Bangalore with customer booking, partner order management, and admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

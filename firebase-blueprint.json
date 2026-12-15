@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered customer or partner profile for Galilo Urban Company in Yeshwanthpur, Bangalore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Full name of the customer or partner."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "10-15 character mobile number verified via OTP."
+        },
+        "phoneVerified": {
+          "type": "boolean",
+          "description": "Whether the mobile number OTP verification step is complete."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional contact email address."
+        },
+        "defaultAddress": {
+          "type": "string",
+          "description": "Default street/apartment address in Yeshwanthpur, Bangalore."
+        },
+        "serviceArea": {
+          "type": "string",
+          "description": "Service coverage zone (Yeshwanthpur, Bangalore, India)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "partner"],
+          "description": "Active workspace role for prototype navigation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "phoneNumber",
+        "phoneVerified",
+        "defaultAddress",
+        "serviceArea",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CleaningBooking": {
+      "title": "CleaningBooking",
+      "description": "Cleaning service booking scheduled in Yeshwanthpur, Bangalore with post-completion payment.",
+      "type": "object",
+      "properties": {
+        "bookingCode": {
+          "type": "string",
+          "description": "Human-readable booking reference code (e.g., GL-4821)."
+        },
+        "customerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer who booked the service."
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Customer display name."
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Customer mobile contact number."
+        },
+        "serviceId": {
+          "type": "string",
+          "enum": [
+            "home_cleaning",
+            "bathroom_cleaning",
+            "kitchen_cleaning",
+            "sofa_cleaning",
+            "deep_cleaning",
+            "office_cleaning",
+            "sanitization"
+          ],
+          "description": "Cleaning service identifier."
+        },
+        "serviceName": {
+          "type": "string",
+          "description": "Display name of the selected cleaning service."
+        },
+        "priceInr": {
+          "type": "integer",
+          "description": "Service fee in Indian Rupees (INR), payable after completion."
+        },
+        "scheduledDate": {
+          "type": "string",
+          "description": "Selected service date string."
+        },
+        "scheduledTime": {
+          "type": "string",
+          "description": "Selected time slot."
+        },
+        "address": {
+          "type": "string",
+          "description": "Full service address in Yeshwanthpur, Bangalore."
+        },
+        "serviceArea": {
+          "type": "string",
+          "description": "Service locality (Yeshwanthpur, Bangalore, India)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional special cleaning instructions."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "in_progress", "completed", "cancelled"],
+          "description": "Order fulfillment status."
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["unpaid", "paid"],
+          "description": "Payment state; paid only after service completion."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["upi", "cash", "card"],
+          "description": "Optional payment method chosen upon completion."
+        },
+        "partnerId": {
+          "type": "string",
+          "description": "Optional Firebase Auth UID of the assigned partner."
+        },
+        "partnerName": {
+          "type": "string",
+          "description": "Optional display name of the assigned partner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "bookingCode",
+        "customerId",
+        "customerName",
+        "customerPhone",
+        "serviceId",
+        "serviceName",
+        "priceInr",
+        "scheduledDate",
+        "scheduledTime",
+        "address",
+        "serviceArea",
+        "status",
+        "paymentStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Customer and partner profiles isolated per authenticated UID or admin."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/CleaningBooking" },
+      "description": "Cleaning service bookings isolated to booking customer, assigned partner, or admin."
+    }
+  }
+}

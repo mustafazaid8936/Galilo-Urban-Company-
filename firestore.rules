@@ -1,0 +1,250 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdminEmail() {
+      return isSignedIn() &&
+        ('email_verified' in request.auth.token) &&
+        request.auth.token.email_verified == true &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email == 'mustafazaid8936@gmail.com';
+    }
+
+    function isAdmin() {
+      return isAdminEmail() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 60 &&
+        data.phoneNumber is string && data.phoneNumber.size() >= 10 && data.phoneNumber.size() <= 15 &&
+        data.phoneVerified is bool &&
+        data.defaultAddress is string && data.defaultAddress.size() >= 5 && data.defaultAddress.size() <= 200 &&
+        data.serviceArea is string && data.serviceArea.size() >= 2 && data.serviceArea.size() <= 100 &&
+        data.role in ['customer', 'partner'] &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 100)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidServiceId(serviceId) {
+      return serviceId in [
+        'home_cleaning',
+        'bathroom_cleaning',
+        'kitchen_cleaning',
+        'sofa_cleaning',
+        'deep_cleaning',
+        'office_cleaning',
+        'sanitization'
+      ];
+    }
+
+    function isValidBooking(data) {
+      return data.bookingCode is string && data.bookingCode.size() >= 4 && data.bookingCode.size() <= 20 &&
+        data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 60 &&
+        data.customerPhone is string && data.customerPhone.size() >= 10 && data.customerPhone.size() <= 15 &&
+        isValidServiceId(data.serviceId) &&
+        data.serviceName is string && data.serviceName.size() >= 3 && data.serviceName.size() <= 60 &&
+        data.priceInr is int && data.priceInr >= 1 && data.priceInr <= 100000 &&
+        data.scheduledDate is string && data.scheduledDate.size() >= 4 && data.scheduledDate.size() <= 40 &&
+        data.scheduledTime is string && data.scheduledTime.size() >= 4 && data.scheduledTime.size() <= 30 &&
+        data.address is string && data.address.size() >= 5 && data.address.size() <= 250 &&
+        data.serviceArea is string && data.serviceArea.size() >= 2 && data.serviceArea.size() <= 100 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.status in ['pending', 'accepted', 'in_progress', 'completed', 'cancelled'] &&
+        data.paymentStatus in ['unpaid', 'paid'] &&
+        (!('paymentMethod' in data) || data.paymentMethod in ['upi', 'cash', 'card']) &&
+        (!('partnerId' in data) || (data.partnerId is string && data.partnerId.size() >= 1 && data.partnerId.size() <= 128)) &&
+        (!('partnerName' in data) || (data.partnerName is string && data.partnerName.size() >= 2 && data.partnerName.size() <= 60)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- ADMIN REGISTRY (READ-ONLY FOR SELF) ---
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    // --- USER PROFILES ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdminEmail() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'fullName', 'phoneNumber', 'phoneVerified',
+          'defaultAddress', 'serviceArea', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'fullName', 'phoneNumber', 'phoneVerified',
+          'email', 'defaultAddress', 'serviceArea', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().keys().hasOnly([
+          'userId', 'fullName', 'phoneNumber', 'phoneVerified',
+          'email', 'defaultAddress', 'serviceArea', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        (
+          isAdmin() || (
+            request.auth.uid == userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phoneNumber', 'phoneVerified',
+              'email', 'defaultAddress', 'serviceArea', 'role', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    // --- CLEANING BOOKINGS ---
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (
+        isAdmin() ||
+        existing().customerId == request.auth.uid ||
+        existing().partnerId == request.auth.uid
+      );
+
+      allow list: if isAdminEmail() || (
+        isSignedIn() && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.partnerId == request.auth.uid
+        )
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().paymentStatus == 'unpaid' &&
+        !('partnerId' in incoming()) &&
+        !('paymentMethod' in incoming()) &&
+        incoming().keys().hasAll([
+          'bookingCode', 'customerId', 'customerName', 'customerPhone',
+          'serviceId', 'serviceName', 'priceInr', 'scheduledDate',
+          'scheduledTime', 'address', 'serviceArea', 'status',
+          'paymentStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'bookingCode', 'customerId', 'customerName', 'customerPhone',
+          'serviceId', 'serviceName', 'priceInr', 'scheduledDate',
+          'scheduledTime', 'address', 'serviceArea', 'notes',
+          'status', 'paymentStatus', 'paymentMethod', 'partnerId',
+          'partnerName', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().customerId == existing().customerId &&
+        incoming().bookingCode == existing().bookingCode &&
+        incoming().serviceId == existing().serviceId &&
+        incoming().serviceName == existing().serviceName &&
+        incoming().priceInr == existing().priceInr &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().keys().hasOnly([
+          'bookingCode', 'customerId', 'customerName', 'customerPhone',
+          'serviceId', 'serviceName', 'priceInr', 'scheduledDate',
+          'scheduledTime', 'address', 'serviceArea', 'notes',
+          'status', 'paymentStatus', 'paymentMethod', 'partnerId',
+          'partnerName', 'createdAt', 'updatedAt'
+        ]) &&
+        (
+          // Admin full management override
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paymentStatus', 'paymentMethod', 'partnerId',
+              'partnerName', 'scheduledDate', 'scheduledTime', 'address',
+              'notes', 'updatedAt'
+            ])
+          ) ||
+          // Customer cancels a pending booking
+          (
+            existing().customerId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Customer pays ONLY after completion of the service
+          (
+            existing().customerId == request.auth.uid &&
+            existing().status == 'completed' &&
+            existing().paymentStatus == 'unpaid' &&
+            incoming().status == 'completed' &&
+            incoming().paymentStatus == 'paid' &&
+            ('paymentMethod' in incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentStatus', 'paymentMethod', 'updatedAt'
+            ])
+          ) ||
+          // Partner accepts a pending order (assigned partner or prototype owner test)
+          (
+            existing().status == 'pending' &&
+            (existing().customerId == request.auth.uid || existing().partnerId == request.auth.uid) &&
+            incoming().status == 'accepted' &&
+            incoming().partnerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'partnerId', 'partnerName', 'updatedAt'
+            ])
+          ) ||
+          // Partner starts an accepted order
+          (
+            existing().status == 'accepted' &&
+            (existing().partnerId == request.auth.uid || existing().customerId == request.auth.uid) &&
+            incoming().status == 'in_progress' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Partner completes an accepted or in-progress order
+          (
+            (existing().status == 'accepted' || existing().status == 'in_progress') &&
+            (existing().partnerId == request.auth.uid || existing().customerId == request.auth.uid) &&
+            incoming().status == 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(bookingId) && (
+        isAdmin() ||
+        (existing().customerId == request.auth.uid && existing().status == 'pending')
+      );
+    }
+  }
+}
